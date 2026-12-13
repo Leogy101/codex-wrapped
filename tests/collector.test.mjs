@@ -192,9 +192,9 @@ test('measure explicit skill reads only, once per skill and turn', async t => {
     done(4,'DynamicToolCall',{id:'two',namespace:'skills',tool:'read',arguments:{package:'skill-two'}}),
     item(5,'function_call',{call_id:'three',name:'skills__read',arguments:'{"package":"skill-two","resource":"docs"}'}),
     cmd('direct',"cat '/Users/a name/.agents/skills/skill-three/SKILL.md'"),
-    cmd('repeat','cat /home/me/.codex/skills/skill-three/SKILL.md'),
-    cmd('failed','cat /home/me/.codex/skills/wrong/SKILL.md',1),
-    cmd('compound','cat /home/me/.codex/skills/wrong/SKILL.md && echo hello'),
+    cmd('repeat','cat /example/me/.codex/skills/skill-three/SKILL.md'),
+    cmd('failed','cat /example/me/.codex/skills/wrong/SKILL.md',1),
+    cmd('compound','cat /example/me/.codex/skills/wrong/SKILL.md && echo hello'),
     cmd('quoted',"echo 'cat /skills/wrong/SKILL.md'"),
     evt(7,'task_started'),rec(8,'turn_context',{model:'gpt-5'}),
     evt(9,'skill_activated',{name:'skill-one'})

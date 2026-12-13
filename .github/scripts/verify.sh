@@ -44,6 +44,11 @@ cp PUBLIC-SHA256SUMS "$probe"
 printf 'throw Error("Unlisted test executed")\n' > "$probe/tests/extra.test.mjs"
 mkdir "$sandbox/clean"
 HOME="$sandbox/clean" node "$probe/install.mjs"
+# Even renamed, pretty-printed private report content must fail before
+# it could be blessed by refreshing the manifest.
+printf '\n{\n  "schemaVersion": 1,\n  "period": {}\n}\n' >> "$probe/README.md"
+if node "$probe/tools/public.mjs" --refresh >"$sandbox/report.log" 2>&1; then exit 1; fi
+cp README.md "$probe/README.md"
 mkdir "$sandbox/linked" "$sandbox/tampered"
 mv "$probe/assets/display.ttf" "$probe/original.ttf"
 ln -s "$probe/original.ttf" "$probe/assets/display.ttf"

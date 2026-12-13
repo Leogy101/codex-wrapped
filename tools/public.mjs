@@ -34,6 +34,7 @@ async function check(mode){
     const name=m[2];
     if (/^docs\//.test(name) && name!=='docs/index.html') throw Error();
     if (/(^|\/)(?:\.env(?:\.|$)|codex-wrapped-|private-|sessions\/|archived_sessions\/)|\.(?:jsonl|zst|zip|gz|map|key|pem|log|sqlite|bundle|pfx|p12)$/i.test(name)) throw Error();
+    if (/\.(?:json|json5|csv|tsv|xml|ndjson)$/i.test(name)) throw Error();
     if (/\.html$/i.test(name) && !['docs/index.html','assets/template.html'].includes(name)) throw Error();
     list.set(name,m[1]);
   }
@@ -49,8 +50,8 @@ async function check(mode){
     if(expected!==hash && (mode!=='--refresh'|| /^(media\/)|\.ttf$/i.test(name))) throw Error();
     if(!/\.(?:jpg|gif|ttf)$/i.test(name)) {
       const text=data.toString();
-      if(data.includes(0) || /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|(?:github_pat_|gh[pousr]_|sk-(?:proj-|ant-)?)[A-Za-z0-9_-]{24,}|(?:AKIA|ASIA)[A-Z0-9]{16}|\/Users\/[^/\s]+\/|[A-Z]:\\Users\\[^\\\s]+\\/.test(text)) throw Error();
-      if(name!=='docs/index.html' && /"schemaVersion":\d+,"period":\{/.test(text)) throw Error();
+      if(data.includes(0) || /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|(?:github_pat_|gh[pousr]_|sk-(?:proj-|ant-)?)[A-Za-z0-9_-]{24,}|(?:AKIA|ASIA)[A-Z0-9]{16}|\/(?:Users|home|Volumes)\/[^/\s]+\/|[A-Z]:\\Users\\[^\\\s]+\\/.test(text)) throw Error();
+      if(name!=='docs/index.html' && /"schemaVersion"\s*:\s*\d+\s*,\s*"period"\s*:\s*\{/.test(text)) throw Error();
     }
     verified.push(hash+'  '+name);
   }
