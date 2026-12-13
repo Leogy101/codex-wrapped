@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex Wrapped"
+  short_description: "Turn local Codex activity into a private, animated recap"
+  default_prompt: "Use $codex-wrapped to build my local Codex recap for this year."
