@@ -13,10 +13,10 @@ An especially useful first contribution is a tiny synthetic test showing a count
 
 ## Run the checks
 
-From the repository root, run the full test suite with synthetic fixtures.
+From the repository root, verify the source inventory and the synthetic demo. Run the full suite with the verification script below.
 
 ```sh
-node --test tests/*.test.mjs
+node tools/public.mjs --check
 node tools/demo.mjs --check
 ```
 
@@ -47,3 +47,9 @@ Run this only on code you trust. An isolated home keeps routine tests away from 
 - For accounting changes, include hand-calculated expected totals and describe how the parser handles partial data. For visual changes, attach evidence created entirely from synthetic inputs. State which interactions you checked in a real browser.
 - Run `git diff --check` and review staged filenames and content before pushing. If you used automation, review its output yourself and explain anything you could not verify.
 - Contributions are licensed under the project's [MIT license](LICENSE). Preserve Nate Herk's upstream credit and bundled font licenses. Only submit assets you have permission to distribute.
+
+## Before pushing
+
+Keep the author and committer email private using your [GitHub no-reply address](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address). Inspect author metadata locally before pushing. Never dump Git objects, bundles, environment variables or raw scanner output in Actions logs.
+
+`PUBLIC-SHA256SUMS` lists the reviewed files. For an intentional new file, review its path and content, then append its SHA-256 line explicitly. Run `node tools/public.mjs --refresh` after reviewing text changes. Binary replacements require manual inspection and an explicit checksum change. Stage only intended files, including the updated manifest, then run `node tools/public.mjs --staged`. This checks the Git index, including forced additions that bypass ignore rules. CI repeats the check. Avoid deploying or packaging a working directory. Package only the checked commit after reviewing checks and confirming that the Pages directory contains only the generated index.

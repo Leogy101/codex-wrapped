@@ -6,6 +6,10 @@ import { clockFor } from './periods.mjs';
 import { estimate, modelLabel } from './pricing.mjs';
 
 const fields = ['input', 'cached', 'write', 'output', 'reasoning', 'total'];
+// The reader can collect additional diagnostics without silently releasing
+// paths, error text or other private information in the report.
+const scanFields = ['files','compressed','unreadable','unsupportedCompression',
+  'malformed','oversized','duplicates','inherited','symlinks'];
 const efforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']);
 const sources = new Set(['Desktop', 'CLI', 'Subagent', 'Other']);
 const tools = new Map(Object.entries({
@@ -85,7 +89,7 @@ export async function buildReport(home, period, read = collect) {
   const totals = {sessions:0,active:0,archived:0,prompts:0,turns:0,toolCalls:0,
     skillActivations:0,mcpCalls:0,compactions:0,sessionsWithUsage:0};
   let skipped = 0, warnings = 0;
-  const {quality} = await read(home, session => {
+  const {quality:diagnostics} = await read(home, session => {
     const result = reconcile(session.tokens, shared);
     skipped += result.skipped;
     warnings += result.warnings;
@@ -95,6 +99,7 @@ export async function buildReport(home, period, read = collect) {
     for (const row of rows) {
       if (!Number.isFinite(row.ts)) continue;
       const {day,hour,weekday} = clock(row.ts);
+      if (day.length !== 10 || !Number.isInteger(weekday)) { warnings++; continue; }
       if ((period.from && day < period.from) || (period.to && day > period.to)) continue;
       const daily = group(days,day,() => ({date:day,sessions:0,prompts:0,turns:0,toolCalls:0}));
       if (!seenDays.has(day)) { daily.sessions++; seenDays.add(day); }
@@ -134,6 +139,14 @@ export async function buildReport(home, period, read = collect) {
         case 'activity': break;
         default: {
           if (!Object.hasOwn(row,'total')) break;
+          // Check every field before mutating any bucket. Nonnegative counts
+          // guarantee that a safe grand total also bounds every subgroup.
+          if (fields.some(key => row[key] != null &&
+              !Number.isSafeInteger((usage.tokens[key] || 0) + row[key]))) {
+            skipped++;
+            warnings++;
+            break;
+          }
           hasUsage = true;
           const model = modelOf(row.model);
           addUsage(usage,row);
@@ -173,6 +186,9 @@ export async function buildReport(home, period, read = collect) {
   const clockLabel = peakHour == null ? null : peakHour < 5 || peakHour >= 21 ? 'Night owl'
     : peakHour < 12 ? 'Morning person' : peakHour < 17 ? 'Afternoon regular' : 'Evening regular';
   const tokenUsage = finalize(usage);
+  const quality = Object.fromEntries(scanFields.map(k => [
+    k, Number.isSafeInteger(diagnostics[k]) && diagnostics[k] >= 0 ? diagnostics[k] : 0
+  ]));
   const incomplete = ['unreadable','malformed','oversized','unsupportedCompression','symlinks']
     .some(k => quality[k]>0) || warnings>0 || totals.sessionsWithUsage < totals.sessions;
   const value = estimate(pricing);

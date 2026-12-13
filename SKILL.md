@@ -13,7 +13,7 @@ Generate an offline, aggregate-only story. Keep the original history read-only. 
 2. Resolve the script relative to this SKILL.md. In a writable local folder outside source history, run the command below. Use the actual skill path if this copy is installed elsewhere. Choose a local output directory outside any published project and exclude reports from version control.
 
    ```sh
-   node "$HOME/.agents/skills/codex-wrapped/scripts/wrapped.mjs" --period yearly --out "$PWD/codex-wrapped-reports"
+   node "$HOME/.agents/skills/codex-wrapped/scripts/wrapped.mjs" --period yearly
    ```
 
 3. Replace the period selector to match the request. Use the current calendar year by default. Use the system time zone unless the user specifies another, for example `--timezone America/Chicago`. For a previous period, set `--date` to a day within it. Weeks start Monday. Date ranges include both endpoints.
@@ -29,7 +29,7 @@ Generate an offline, aggregate-only story. Keep the original history read-only. 
 
    One range bound may be omitted. Use range flags on their own. Respect `CODEX_HOME` or use `~/.codex`. Only pass `--home` for a different user-specified Codex home. Both `sessions` and `archived_sessions` are included automatically, including compressed rollouts.
 
-4. Wait for completion. A large archive may take several minutes because earlier counters are needed even for a single day. Return links to the printed local HTML and JSON files. Explain missing data or partial coverage. For no matching history, report that fact without generating sample figures.
+4. Wait for completion. A large archive may take several minutes because earlier counters are needed even for a single day. Resolve the two printed relative paths under `~/.local/share/codex-wrapped/reports/` or the explicitly selected private output root. Never choose a Git repository, synced folder, website, temporary public directory or linked destination. Return only local links to the user and explain which path holds the private recap. Explain missing data or partial coverage. For no matching history, report that fact without generating sample figures.
 
 ## Present
 

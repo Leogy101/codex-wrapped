@@ -111,7 +111,7 @@ test('CLI output is byte-stable across repeated runs, with no mutation of source
   const mtime=fs.statSync(original).mtimeMs;
   const run=()=>execFileSync(process.execPath,[fileURLToPath(new URL('../scripts/wrapped.mjs',import.meta.url)),
     '--period','daily','--date','2026-01-01','--timezone','UTC','--out',path.join(home,'out'),'--no-open'],
-    {encoding:'utf8',env:{...process.env,CODEX_HOME:home},stdio:['ignore','pipe','pipe']}).trim().split('\n');
+    {encoding:'utf8',env:{...process.env,CODEX_HOME:home},stdio:['ignore','pipe','pipe']}).trim().split('\n').map(p=>path.join(home,'out',p));
   const a=run(), b=run();
   assert.notEqual(a[0],b[0]);
   for (const i of [0,1]) {

@@ -69,7 +69,7 @@ export function estimate(events) {
     const { input, output, reasoning } = event;
     const cached = event.cached ?? (input === 0 || rate?.[1] === null ? 0 : null);
     const write = event.write ?? 0;
-    if (!rate || !count(input) || !count(output) || !count(cached) || !count(write)
+    if (!rate || !count(input) || !count(output) || !count(input + output) || !count(cached) || !count(write)
         || cached + write > input || (cached > 0 && rate[1] == null)
         || (reasoning != null && (!count(reasoning) || reasoning > output))) {
       unpricedEvents++;

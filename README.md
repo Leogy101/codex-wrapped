@@ -32,7 +32,7 @@ You can also run the generator directly from a private working directory.
 node ~/.agents/skills/codex-wrapped/scripts/wrapped.mjs --period weekly
 ```
 
-Open the printed HTML path in a browser. The JSON next to it contains the underlying counts and coverage. Each run creates a separate directory under `./codex-wrapped-reports/` unless you set `--out`.
+Open the HTML in a local browser. The two printed paths are relative to the output folder. The JSON next to it contains the underlying counts and coverage. Each run creates a separate directory under `~/.local/share/codex-wrapped/reports/` unless you set `--out`. Use a private, unsynced folder. The generator refuses Git working trees, linked destinations and session directories.
 
 <details>
 <summary>Try it without installing, update or remove the skill</summary>
@@ -85,7 +85,9 @@ Raw prompt text, commands, arguments, credentials, paths, custom model IDs, sess
 | `--period all-time` | All readable logs |
 | `--from 2026-01-15 --to 2026-02-14` | Inclusive dates, either bound optional |
 
-Use `--date YYYY-MM-DD` to choose a day inside a calendar period. Add `--timezone America/Chicago` to override the computer's time zone and `--out DIR` to choose a local output root. `--home DIR` overrides `CODEX_HOME` or the default `~/.codex`. The generator never opens a browser automatically.
+Use `--date YYYY-MM-DD` to choose a day inside a calendar period. Add `--timezone America/Chicago` to override the computer's time zone and `--out DIR` to choose a local output root. `--home DIR` overrides `CODEX_HOME` or the default `~/.codex`. The generator never opens a browser automatically. Use the real path of your Codex home. Linked files and directories are skipped. Linux needs an ordinary mounted procfs to check file descriptors.
+
+The reader caps each file at 1 GiB stored or decoded, 250,000 rows and 16 MiB per line. Zstandard expansion is also limited to 32 MiB plus 512 times the compressed size. Nesting and structural limits reject unusually complex records. Look at coverage diagnostics if a report seems incomplete. Avoid pointing it at unbounded collections of untrusted files.
 
 ## How to read the numbers
 
@@ -103,7 +105,7 @@ For example, a response with 1,000 input tokens (600 cached) and 200 output toke
 Found a count that looks off? A small, invented sequence of events and the expected total make a useful [bug report](https://github.com/Leogy101/codex-wrapped/issues/new/choose). Please leave real logs and reports out of issues and pull requests.
 
 ```sh
-node --test tests/*.test.mjs
+node tools/public.mjs --check
 node tools/demo.mjs --check
 bash .github/scripts/verify.sh
 ```

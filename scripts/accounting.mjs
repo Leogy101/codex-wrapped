@@ -15,6 +15,12 @@ function normalize(v, warn) {
   const usage = Object.fromEntries(fields.map((key, i) => [key, count(values[i])]))
   if (usage.input != null && usage.output != null) {
     const sum = count(usage.input + usage.output)
+    if (sum == null) {
+      // Two individually safe integers can still have an unsafe total.
+      // Never price the split or advance a ledger with a lossy value.
+      warn()
+      return null
+    }
     if (usage.total != null && usage.total !== sum) warn()
     usage.total = sum
   }

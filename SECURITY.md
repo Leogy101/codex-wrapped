@@ -27,3 +27,11 @@ Security fixes target the latest published stable version and the current `main`
 Maintainers should confirm the issue with synthetic data, assess affected versions, prepare a fix and regression test, and coordinate disclosure privately with the reporter. Avoid publishing exploit details or private data while a fix is being prepared.
 
 The HTML and JSON contain dated activity and cost estimates. Keep them in a private folder. Review any PNG before sharing it. If a real secret was disclosed, revoke or rotate that secret through its provider and remove any public copies you control.
+
+## Trust boundaries
+
+Only install from a source you trust. Verify release checksums through an independent trusted channel. A checksum in the same checkout detects accidental changes but cannot authenticate the checkout. The installer runs a fixed list of tests against checked copies in a temporary directory with a minimal environment. It does not install package dependencies. Running changed source, tests, Git hooks or build tools can execute arbitrary code. Review them first.
+
+Keep original logs local and treat them as untrusted input. The reader processes regular single-link JSONL files and bounded Zstandard streams. It does not extract third-party archives. It cannot defend against an attacker controlling your operating system or racing it with the same account privileges. Large collections can still consume substantial memory. Choose an unsynced local output directory you control, outside any source tree or website. Access permissions cannot protect data from other applications running as you.
+
+The share action opens a device share sheet or downloads a PNG on request. A PNG can reveal usage patterns and estimates. Never post it without reviewing it. The synthetic player is rebuilt and compared byte for byte in CI. The private generator rejects output under detected Git repositories and the skill directory. These checks cannot prevent manually copying files elsewhere or deliberately bypassing review.

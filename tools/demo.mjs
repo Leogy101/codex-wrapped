@@ -56,7 +56,6 @@ export async function demoHTML(){
   return render(data)
     .replace('<title>Codex Wrapped</title>', `<title>Codex Wrapped · Interactive demo</title>
 <meta name="description" content="Play a synthetic Codex Desktop and CLI recap. Explore animated usage slides, token counts and share cards without connecting an account.">
-<meta name="referrer" content="no-referrer">
 <meta property="og:title" content="Codex Wrapped · Play the demo">
 <meta property="og:image" content="https://raw.githubusercontent.com/Leogy101/codex-wrapped/main/media/social.jpg">`)
     .replace('</style>',`
@@ -64,22 +63,27 @@ export async function demoHTML(){
 .demo-repo:hover{color:var(--lime)}
 @media(max-width:900px){.demo-repo{display:none}}
 </style>`)
-    .replace('<body>',`<body><a class="demo-repo" target="_blank" rel="noopener noreferrer" href="${repo}">View on GitHub ↗</a>`)
-    .replace("Let's go</button>",'Play demo</button>')
-    .replace('Turn up the sound or press M to mute. Tap or use the arrow keys to move. P pauses the story.',
-      `Tap or use ← → to move. M mutes. P pauses.<br><a href="${repo}#install" style="color:inherit;text-underline-offset:3px" target="_blank" rel="noopener noreferrer">Get the skill on GitHub ↗</a>`)
-    .replaceAll('codex-wrapped-${stamp}.png','codex-wrapped-demo.png');
+    .replace('<body>',`<body><a class="demo-repo" target="_blank" rel="noopener noreferrer" href="${repo}">View on GitHub ↗</a>
+<template id="demo-help">Tap or use ← → to move. M mutes. P pauses.<br><a href="${repo}#install" style="color:inherit;text-underline-offset:3px" target="_blank" rel="noopener noreferrer">Get the skill on GitHub ↗</a></template>`);
 }
 
 if(process.argv[1] && pathToFileURL(fs.realpathSync(process.argv[1])).href===import.meta.url){
+  const docs=new URL('../docs',import.meta.url);
   const dest=new URL('../docs/index.html',import.meta.url);
   if(process.argv.length>3 || process.argv[2] && process.argv[2]!=='--check') throw Error('Use node tools/demo.mjs [--check]');
+  const dir=fs.lstatSync(docs,{throwIfNoEntry:false});
+  if(dir && !dir.isDirectory()) throw Error('Unsafe demo directory.');
+  const file=fs.lstatSync(dest,{throwIfNoEntry:false});
+  if(file && (!file.isFile() || file.nlink!==1)) throw Error('Unsafe demo destination.');
   const html=await demoHTML();
   if(process.argv[2]==='--check'){
     if(fs.readFileSync(dest,'utf8')!==html) throw Error('Demo differs. Regenerate with node tools/demo.mjs.');
     console.log('Static demo matches the synthetic build.');
   }else{
-    fs.mkdirSync(new URL('../docs/',import.meta.url),{recursive:true});
-    fs.writeFileSync(dest,html);
+    if(!dir) fs.mkdirSync(docs);
+    // Never truncate an existing inode. Publish only the complete static page.
+    const temp=new URL('../docs/.index-'+process.pid+'.tmp',import.meta.url);
+    fs.writeFileSync(temp,html,{flag:'wx'});
+    fs.renameSync(temp,dest);
   }
 }

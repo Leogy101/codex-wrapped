@@ -3,7 +3,7 @@ name: CI
 'on':
   pull_request:
   push:
-    branches: [main]
+    branches: [main, security-audit]
   workflow_dispatch:
 
 permissions:
@@ -51,23 +51,21 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Prepare optional browser and video tooling
+      - name: Verify isolated browser driver
+        shell: bash
         run: |
-          npm install --no-save --no-package-lock --ignore-scripts --no-fund --no-audit playwright@1.60.0
-          ./node_modules/.bin/playwright install chromium --only-shell
-          python3 -m pip install --target "$RUNNER_TEMP/codecs" --only-binary=:all: --no-deps imageio-ffmpeg==0.6.0
-          codec=$(PYTHONPATH="$RUNNER_TEMP/codecs" python3 -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
-          ln -s "$codec" "$RUNNER_TEMP/ffmpeg"
-      - name: Check the offline story and PNG exports
-        run: PATH="$RUNNER_TEMP:$PATH" node tools/media.mjs
-      - name: Save synthetic screenshots and animations
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: synthetic-demo
-          path: |
-            media/*.jpg
-            media/*.gif
-            !media/social.jpg
-          retention-days: 1
-          if-no-files-found: warn
+          set -euo pipefail
+          umask 077
+          test -x /opt/google/chrome/chrome
+          driver="$RUNNER_TEMP/wrapped-browser"
+          mkdir "$driver"
+          # playwright-core has no runtime dependencies. Check the exact npm
+          # tarball before unpacking it. Never run package lifecycle scripts.
+          curl -q --fail --silent --show-error --proto '=https' --retry 2 --max-time 90 \
+            https://registry.npmjs.org/playwright-core/-/playwright-core-1.60.0.tgz \
+            --output "$driver.tgz"
+          digest=$(openssl dgst -sha512 -binary "$driver.tgz" | openssl base64 -A)
+          test "$digest" = '9bW6zvX/m0lEbgTKJ6YppOKx8H3VOPBMOCFh2irXFOT4BbHgrx5hPjwJYLT40Lu+4qtD36qKc/Hn56StUW57IA=='
+          tar -xzf "$driver.tgz" -C "$driver" --strip-components=1 --no-same-owner --no-same-permissions
+      - name: Check the offline story and PNG exports in memory
+        run: node tools/media.mjs --check-only

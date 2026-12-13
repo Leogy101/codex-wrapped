@@ -8,7 +8,9 @@ export HOME="$sandbox/test home"
 export CODEX_HOME="$HOME/.codex"
 mkdir -p "$CODEX_HOME/sessions" "$CODEX_HOME/archived_sessions"
 
-node --test tests/*.test.mjs
+node tools/public.mjs --check
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then node tools/public.mjs --staged; fi
+node --test tests/{accounting,collector,collector-security,output-security,periods,player,pricing,render-security,report}.test.mjs
 node tools/demo.mjs --check
 # Match the one-line install from a clean shallow clone when Git is available.
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -29,6 +31,29 @@ if node install.mjs >"$sandbox/reinstall.log" 2>&1; then
 fi
 grep -q 'Existing installation left untouched.' "$sandbox/reinstall.log"
 diff -r "$sandbox/first install" "$skill"
+
+# An untrusted extra test must never run, even outside Git. Use the verified
+# manifest to copy only package files and avoid importing any local extras.
+probe="$sandbox/isolated"
+mkdir "$probe"
+while read -r digest file; do
+  mkdir -p "$probe/$(dirname "$file")"
+  cp "$file" "$probe/$file"
+done <PUBLIC-SHA256SUMS
+cp PUBLIC-SHA256SUMS "$probe"
+printf 'throw Error("Unlisted test executed")\n' > "$probe/tests/extra.test.mjs"
+mkdir "$sandbox/clean"
+HOME="$sandbox/clean" node "$probe/install.mjs"
+mkdir "$sandbox/linked" "$sandbox/tampered"
+mv "$probe/assets/display.ttf" "$probe/original.ttf"
+ln -s "$probe/original.ttf" "$probe/assets/display.ttf"
+if HOME="$sandbox/linked" node "$probe/install.mjs" >"$sandbox/link.log" 2>&1; then exit 1; fi
+test ! -e "$sandbox/linked/.agents"
+printf 'changed' >> "$probe/scripts/collector.mjs"
+unlink "$probe/assets/display.ttf"
+mv "$probe/original.ttf" "$probe/assets/display.ttf"
+if HOME="$sandbox/tampered" node "$probe/install.mjs" >"$sandbox/tamper.log" 2>&1; then exit 1; fi
+test ! -e "$sandbox/tampered/.agents"
 
 # Exercise the installed package from outside the checkout. A duplicated
 # session, the mirror event and cached/reasoning subsets must all count once.
@@ -60,3 +85,16 @@ assert.match(html, /connect-src 'none'/);
 assert.match(html, /Codex Wrapped/);
 console.log('Installed skill, read-only history, deduplication and report privacy checks passed.');
 JS
+
+# On versions supporting network permissions, repeat with network, child
+# processes and writes to the input directory denied by the Node process.
+if node --help | grep -- '--allow-net' >/dev/null; then
+  mkdir restricted
+  physical=$(pwd -P)
+  node --permission --disable-proto=throw --allow-fs-read='*' \
+    --allow-fs-write="$physical/restricted" "$skill/scripts/wrapped.mjs" \
+    --period daily --date 2026-02-01 --timezone UTC --out "$physical/restricted"
+  cmp reports/*/*.json restricted/*/*.json
+  cmp reports/*/*.html restricted/*/*.html
+  diff -r original "$CODEX_HOME"
+fi

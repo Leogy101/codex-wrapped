@@ -4,6 +4,12 @@
 
 First Codex edition, adapted from [Nate Herk’s original project](https://github.com/nateherkai/claude-wrapped/tree/83ac1a55bb032adff4013f70aed72f4f346928f4) under the original MIT license.
 
+### Security
+
+- Keep reports outside Git worktrees and the installation. Restrict report permissions and print relative output paths.
+- Reject linked inputs, bound decoded logs and malformed counters, and restrict playback to the static player script.
+- Validate a fixed installer inventory and the synthetic demo. Test using isolated copies and an empty profile.
+
 ### Added
 
 - A native Codex skill and a standalone Node.js command for local Desktop and CLI session history, including archives and Zstandard-compressed logs.

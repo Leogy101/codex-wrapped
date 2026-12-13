@@ -3,3 +3,26 @@ node_modules/
 *.log
 
 codex-wrapped-reports/
+
+# Private outputs, session data and machine-local settings
+codex-wrapped-*.html
+codex-wrapped-*.json
+codex-wrapped-*.png
+*.jsonl
+*.jsonl.zst
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.kdbx
+*.sqlite*
+*.tar*
+*.zip
+*.bundle
+.codex/
+.agents/
+private-codex-wrapped/
+/docs/*
+!/docs/index.html
