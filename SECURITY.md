@@ -4,7 +4,7 @@ Codex Wrapped handles local session history. A small disclosure can reveal a pro
 
 ## Report a problem privately
 
-1. Open [Security advisories](https://github.com/Leogy101/codex-wrapped/security/advisories) and choose **Report a vulnerability** when available.
+1. Use [Report a vulnerability](https://github.com/Leogy101/codex-wrapped/security/advisories/new) to contact the maintainers privately.
 2. If private reporting is unavailable, use the repository’s **Request a private contact** issue form to ask the maintainer to enable a private channel. Submit only the request. Wait for a private channel before providing details.
 
 Please keep security details out of public issues, pull requests, discussions and social posts. Even in a private report, use synthetic examples only. Never send real session files, credentials, private reports or identifying screenshots.

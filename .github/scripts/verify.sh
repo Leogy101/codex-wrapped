@@ -10,11 +10,25 @@ mkdir -p "$CODEX_HOME/sessions" "$CODEX_HOME/archived_sessions"
 
 node --test tests/*.test.mjs
 node tools/demo.mjs --check
-node install.mjs
+# Match the one-line install from a clean shallow clone when Git is available.
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  git clone --quiet --depth 1 "file://$PWD" "$sandbox/codex-wrapped"
+  (cd "$sandbox" && node codex-wrapped/install.mjs)
+else
+  node install.mjs
+fi
 skill="$HOME/.agents/skills/codex-wrapped"
 cmp SKILL.md "$skill/SKILL.md"
 cmp LICENSE "$skill/LICENSE"
 cmp agents/openai.yaml "$skill/agents/openai.yaml"
+
+cp -R "$skill" "$sandbox/first install"
+if node install.mjs >"$sandbox/reinstall.log" 2>&1; then
+  echo 'A second install unexpectedly succeeded.' >&2
+  exit 1
+fi
+grep -q 'Existing installation left untouched.' "$sandbox/reinstall.log"
+diff -r "$sandbox/first install" "$skill"
 
 # Exercise the installed package from outside the checkout. A duplicated
 # session, the mirror event and cached/reasoning subsets must all count once.
