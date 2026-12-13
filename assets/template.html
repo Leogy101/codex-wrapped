@@ -137,7 +137,7 @@ body{display:grid;place-items:center;transition:background .8s ease}
 .foot{font:500 2.4cqw/1.35 var(--mono);opacity:.65;margin-top:3cqw}
 .paused-ind{position:absolute;inset:0;display:none;place-items:center;z-index:45;pointer-events:none}
 
-.stage{width:min(100vw,calc(100dvh * .59),529px)}
+.stage{width:min(100vw,calc(100dvh * .5625),529px)}
 .slide .content{min-height:0}
 .slide:not(.active){visibility:hidden;transition:visibility .45s,opacity .45s ease}
 button:focus-visible{outline:3px dashed currentColor;outline-offset:3px}
@@ -206,6 +206,7 @@ const pct = x => { const p = x*100; return p >= 10 ? Math.round(p)+'%' : p >= 1 
 const bigSize = (str, max = 46) => Math.min(max, 150 / Math.max(1, String(str).length));
 const plural = (n, w, ws) => `${fmt(n)} ${n === 1 ? w : (ws || w + 's')}`;
 const T = D.totals || {};
+const demo = D.synthetic === true;
 
 const range = D.period.label, stamp = D.period.slug;
 const humanTime = sec => sec == null ? 'Unavailable' : sec < 60 ? (sec < 1 ? '<1' : fmt(sec)) + ' sec'
@@ -323,9 +324,9 @@ add({ id: 'cover', theme: 'cream', dur: 0, energy: 0, html: () => `
   <text fill="${P.cream.ac}"><textPath href="#cp">codex wrapped &#183; your sessions in motion &#183; codex wrapped &#183; the local edition &#183;</textPath></text></svg>
   ${shapes([{k:'flower',x:-18,y:68,w:56,c:P.cream.ac,t:18},{k:'circle',x:72,y:3,w:32,c:'#6C4BFF',t:12}])}
   <div class="content">
-    <div class="kicker a" style="--d:.1s">${esc(range)}</div>
+    <div class="kicker a" style="--d:.1s">${esc(range)}${demo ? ' · Synthetic demo' : ''}</div>
     <div class="h1 a mt1" style="--d:.2s;font-size:17.4cqw">Your<br>Codex<br>Wrapped</div>
-    <div class="body a mt2" style="--d:.45s;max-width:70cqw">The models you chose, the tools you used and the hours it all added up to.</div>
+    <div class="body a mt2" style="--d:.45s;max-width:68cqw">${demo ? 'Explore a fictional year of sessions. This demo uses sample data and has no access to your logs.' : 'The models you chose, the tools you used and the hours it all added up to.'}</div>
     <div class="spacer"></div>
     <div class="a" style="--d:.7s"><button class="start" id="startBtn"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>Let's go</button></div>
     <div class="small a mt2" style="--d:.9s">Turn up the sound or press M to mute. Tap or use the arrow keys to move. P pauses the story.</div>
@@ -606,7 +607,7 @@ add({id:'coverage',theme:'sky',dur:10500,energy:2,html:()=>`
     <div class="spacer"></div>
     <div class="h3 a">Across all files scanned</div>
     <div class="body mt1 a">${fmt(scan.unreadable+scan.unsupportedCompression+scan.symlinks)} skipped files, folders or links<br>${fmt(scan.malformed+scan.oversized)} invalid or oversized lines<br>${fmt(scan.accountingWarnings)} accounting warnings</div>
-    <div class="foot">The companion JSON includes full counts and how each figure was calculated.</div>
+    <div class="foot">${demo?'All figures in this demo come from synthetic sessions.':'The companion JSON includes full counts and how each figure was calculated.'}</div>
   </div>`});
 // 20-21. Personality
 {
@@ -690,7 +691,7 @@ const Card = (() => {
     x.fillStyle=th.fg; x.font=M(700,26); x.fillText('REPORT PERIOD',80,1655);
     x.font=F(800,fit(range,920,52,32)); x.fillText(range,80,1718);
     x.globalAlpha=.25; x.fillRect(80,1770,920,3); x.globalAlpha=1;
-    x.font=M(700,24); x.fillText(D.coverage.incomplete?'PARTIAL LOCAL HISTORY':'LOCAL HISTORY',80,1846);
+    x.font=M(700,24); x.fillText(demo?'SYNTHETIC DEMO':D.coverage.incomplete?'PARTIAL LOCAL HISTORY':'LOCAL HISTORY',80,1846);
     x.textAlign = 'right'; x.font = M(700, 24); x.fillText('$codex-wrapped', 1000, 1846); x.textAlign = 'left';
     return c;
   }
@@ -730,7 +731,7 @@ const Card = (() => {
 const Player = (() => {
   const stage = $('#stage'), host = $('#slides'), barsEl = $('#bars');
   let idx = 0, t0 = 0, elapsed = 0, paused = false, raf = 0, holdTimer = 0, held = false, started = false, waitUntil = 0;
-  host.innerHTML = S.map((s, i) => `<section class="slide" data-i="${i}" style="background:${P[s.theme].bg};color:${P[s.theme].fg}">${s.html()}</section>`).join('');
+  host.innerHTML = S.map((s, i) => `<section class="slide" data-i="${i}" data-slide="${s.id}" aria-label="Slide ${i+1} of ${S.length}" style="background:${P[s.theme].bg};color:${P[s.theme].fg}">${s.html()}</section>`).join('');
   barsEl.innerHTML = S.map(() => '<div class="bar"><i></i></div>').join('');
   const slides = [...host.children], fills = [...barsEl.querySelectorAll('i')];
 
@@ -745,6 +746,7 @@ const Player = (() => {
   function show(i) {
     idx = Math.max(0, Math.min(S.length - 1, i));
     const s = S[idx], el = slides[idx];
+    $('#brandline').textContent = (demo ? 'Synthetic demo' : 'Codex Wrapped') + '  ·  ' + (idx+1) + '/' + S.length;
     slides.forEach((x, j) => { x.inert = j !== idx; if (j !== idx) x.classList.remove('active'); });
     el.classList.remove('active'); void el.offsetWidth; el.classList.add('active');
     const pal = P[s.theme];
@@ -794,7 +796,7 @@ const Player = (() => {
   $('#btnPause').onclick = e => { e.stopPropagation(); setPaused(!paused); };
   $('#btnSound').onclick = e => { e.stopPropagation(); Music.toggle(); if (paused || held) Music.suspend(); updateSound(); };
   document.addEventListener('keydown', e => {
-    if (e.target.closest?.('button') && (e.key===' '||e.key==='Enter')) return;
+    if (e.target.closest?.('button,a') && (e.key===' '||e.key==='Enter')) return;
     if (e.key==='End') { if (!started) begin(); show(S.length-1); }
     if (e.key==='Home' && started) show(1);
     if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); started ? next() : begin(); }
