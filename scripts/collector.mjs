@@ -20,7 +20,14 @@ function time(value) {
     return Number.isFinite(ms) && Math.abs(ms) < 8.64e15 ? ms : NaN;
   }
   // Never interpret a timestamp implicitly in the machine's current timezone.
-  if (!label(value) || !/^\d{4}-\d\d-\d\dT\d\d:\d\d/i.test(value)) return NaN;
+  if (!label(value) || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d/i.test(value)) return NaN;
+  // Date.parse silently rolls February 30 into March. Validate only the
+  // month-end dates for which that normalization is possible.
+  if (value.slice(8,10) > '28') {
+    const date = value.slice(0,10);
+    const stamp = Date.parse(date);
+    if (!Number.isFinite(stamp) || new Date(stamp).toISOString().slice(0,10) !== date) return NaN;
+  }
   return Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(value) ? value : value + 'Z');
 }
 
@@ -119,11 +126,14 @@ async function header(file) {
       const p = row.payload;
       const id = label(p.id) || label(p.thread_id) || label(p.session_id);
       if (id) {
+        const start = time(p.timestamp);
         meta = {
           id, source:client(p), project:label(p.cwd), model:label(p.model),
           effort:label(p.effort) || label(p.reasoning_effort),
-          fork:label(p.forked_from_id) || label(p.parent_thread_id),
-          start:time(p.timestamp) || time(row.timestamp),
+          fork:label(p.forked_from_id) || label(p.parent_thread_id)
+            || label(p.source?.subagent?.thread_spawn?.parent_thread_id)
+            || label(p.source?.sub_agent?.thread_spawn?.parent_thread_id),
+          start:Number.isFinite(start) ? start : time(row.timestamp),
           ordinal:Number.isSafeInteger(p.subagent_history_start_ordinal) ? p.subagent_history_start_ordinal : 0,
         };
         return false;
@@ -258,6 +268,7 @@ async function readSession(file, meta, parentTurns) {
     // Subagents can contain a serialized copy of the parent's history, with
     // fresh timestamps. Codex records the first non-inherited rollout ordinal.
     const ts = time(entry.timestamp ?? p.timestamp);
+    if (!Number.isFinite(ts)) { quality.malformed++; return; }
     const k = key(p.type || entry.type), outer = key(entry.type);
     const turnId = label(p.turn_id) || label(p.turnId);
     const started = k === 'taskstarted' || k === 'turnstarted';
@@ -268,7 +279,6 @@ async function readSession(file, meta, parentTurns) {
       quality.inherited++;
       return;
     }
-    if (!Number.isFinite(ts)) { quality.malformed++; return; }
     if (started || context) {
       const continuing = context && (awaitingContext || (turn && turn === previousTurn));
       if (!continuing) generation++;
@@ -302,12 +312,13 @@ async function readSession(file, meta, parentTurns) {
       const raw = object(p.info) ? p.info : p;
       if (k === 'tokencount' && !raw.last_token_usage && !raw.total_token_usage) return;
       const info = tokenInfo(raw);
+      info.response_id ??= label(p.response_id);
       if (info.thread_id && info.thread_id === fork) { quality.inherited++; return; }
       const token = row(ts,k === 'tokencount' ? 'token_count' : 'token_usage');
       token.turn = info.turn_id || turnId || turn;
       token.model = info.model || label(p.model) || model;
       token.effort = label(p.effort) || label(p.reasoning_effort) || effort;
-      tokens.push({...token, session:id, fork, info});
+      tokens.push({...token, session:id, fork, info, generation});
       return;
     }
     const completed = k === 'itemcompleted' && object(p.item);

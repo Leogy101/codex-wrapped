@@ -1,0 +1,73 @@
+name: CI
+
+'on':
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} · Node ${{ matrix.node }}
+    # Standard GitHub-hosted runners on public repositories only.
+    if: github.event.repository.private == false
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ['24', '26']
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Run tests and verify a clean installation with synthetic history
+        run: bash .github/scripts/verify.sh
+
+  preview:
+    name: Synthetic demo in Chromium
+    if: github.event.repository.private == false && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Prepare optional browser and video tooling
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --no-fund --no-audit playwright@1.60.0
+          ./node_modules/.bin/playwright install chromium --only-shell
+          python3 -m pip install --target "$RUNNER_TEMP/codecs" --only-binary=:all: --no-deps imageio-ffmpeg==0.6.0
+          codec=$(PYTHONPATH="$RUNNER_TEMP/codecs" python3 -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
+          ln -s "$codec" "$RUNNER_TEMP/ffmpeg"
+      - name: Check the offline story and PNG exports
+        run: PATH="$RUNNER_TEMP:$PATH" node tools/media.mjs
+      - name: Save synthetic screenshots and animations
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: synthetic-demo
+          path: |
+            media/*.jpg
+            media/*.gif
+            !media/social.jpg
+          retention-days: 1
+          if-no-files-found: warn

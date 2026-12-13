@@ -188,3 +188,43 @@ test('a consistent counter advance on a new turn is counted even with an identic
     old(3,values(200,20,80,6,8),first,{turn:'other'})]
   assert.deepEqual(totals(rows),[110,110])
 })
+
+test('an identified sample takes precedence over an earlier cumulative mirror with the same response ID', () => {
+  const legacy = old(1, all)
+  legacy.info.response_id='sample'
+  const actual = record(2,'sample',second,all)
+  const rows = [legacy,actual]
+  assert.deepEqual(totals(rows),[150])
+  assert.equal(reconcile(rows).events[0].ts,2)
+})
+
+test('impossible combined cache subsets are unavailable, not reported as measured',()=>{
+  const result=reconcile([record(1,'conflicting',values(50,20,40,5,20))])
+  assert.deepEqual(result.events.map(e=>[e.input,e.output,e.cached,e.write]),[[50,20,null,null]])
+  assert.ok(result.warnings)
+})
+
+test('different response IDs prove distinct charges despite equal sampled amounts',()=>{
+  const legacy = old(2,values(200,20,80,6,8),first)
+  legacy.info.response_id='r2'
+  assert.deepEqual(totals([record(1,'r1',first,first),legacy]),[110,110])
+})
+
+test('mixed client logs preserve independent observations when only one channel logged each sample',()=>{
+  const twice = values(200,20,80,6,8), thrice = values(300,30,120,9,12)
+  const a=record(1,'r1',first,first), b=record(2,'r2',first,twice), c=record(3,'r3',first,thrice)
+  const x=old(1,first,first), y=old(2,twice,first), z=old(3,thrice,first)
+  for(const rows of [[a,y,c],[x,b,z],[a,x,b,z],[x,b,y,c],[a,b,y,z],[x,y,c,z]]) {
+    assert.deepEqual(totals(rows),[110,110,110])
+  }
+})
+
+test('later missing counters do not retroactively collapse an earlier continuous turn',()=>{
+  const rows=[record(1,'r1',first,first), old(2,values(200,20,80,6,8),first),
+    record(3,'r3',second,null,{turn:'other'})]
+  assert.deepEqual(totals(rows),[110,110,150])
+})
+
+test('a last-only sample can recur in one turn after a different request',()=>{
+  assert.deepEqual(totals([old(1,null,first),old(2,null,second),old(3,null,first)]),[110,150,110])
+})

@@ -1,0 +1,49 @@
+# Contributing to Codex Wrapped
+
+An especially useful first contribution is a tiny synthetic test showing a count that comes out wrong. Documentation, keyboard navigation, reduced motion, report clarity and accessibility improvements are welcome too.
+
+**Keep personal history out of the project.** Create examples from scratch. Please leave real transcripts, reports, screenshots of personal activity, credentials, project paths, server names and private model IDs out of issues, commits and test output. Follow [the security policy](SECURITY.md) for possible disclosures or unsafe behavior.
+
+## Start a change
+
+1. Check [open issues](https://github.com/Leogy101/codex-wrapped/issues) and [pull requests](https://github.com/Leogy101/codex-wrapped/pulls) for related work. For a new report field or a change in counting rules, explain the intended result with an invented example.
+2. Fork the project, clone your fork and create a focused branch from `main`. Use Node.js 24 or 26. The tests require no package installation or account credentials.
+3. Add a regression test for any change in behavior. Keep the patch small enough to review independently.
+4. Run the checks below and describe the results in your pull request. Mention any platform or browser you could not test.
+
+## Run the checks
+
+From the repository root, run the full test suite with synthetic fixtures.
+
+```sh
+node --test tests/*.test.mjs
+node tools/demo.mjs --check
+```
+
+If a change affects the public demo, rebuild it with `node tools/demo.mjs` and review the resulting diff. Use only synthetic data in the demo and any media you contribute.
+
+On macOS or Linux, reproduce the CI check in a temporary home. It runs the tests, installs the skill, reads an invented session and its archived copy, verifies the resulting counts and checks that the input files are unchanged. It removes the temporary home on exit.
+
+```sh
+bash .github/scripts/verify.sh
+```
+
+Run this only on code you trust. An isolated home keeps routine tests away from your installed skill, but it does not sandbox code. Inspect a change before running it locally.
+
+## Find the right place
+
+| Change | Files to start with | What to verify |
+| --- | --- | --- |
+| New session shape | `scripts/collector.mjs`, `tests/collector.test.mjs` | One small fixture per shape. Avoid reading prompt text for analytics. |
+| Token accounting | `scripts/accounting.mjs`, `tests/accounting.test.mjs` | Cover a repeated record and a distinct response with identical usage. Cached and reasoning counts are subsets. |
+| Dates and costs | `scripts/periods.mjs`, `scripts/pricing.mjs` | Check time-zone boundaries. Cite the primary pricing source and effective date. Leave unknown rates unpriced. |
+| Aggregation and privacy | `scripts/report.mjs`, `tests/report.test.mjs` | Test missing values and use a distinctive fake string to check for leaks in HTML, JSON and card text. |
+| Story or cards | `assets/template.html`, `tests/player.test.mjs` | Exercise keyboard, touch, reduced motion, sound, replay and all four card colors. Check a phone-sized display and desktop. |
+| Installation | `install.mjs`, `SKILL.md`, `agents/openai.yaml` | Verify a clean install and preserve an existing one. Include every new runtime asset in the installer. |
+
+## Review expectations
+
+- Keep report generation offline and deterministic. Avoid external scripts, remote fonts, telemetry, APIs and writes to the original history.
+- For accounting changes, include hand-calculated expected totals and describe how the parser handles partial data. For visual changes, attach evidence created entirely from synthetic inputs. State which interactions you checked in a real browser.
+- Run `git diff --check` and review staged filenames and content before pushing. If you used automation, review its output yourself and explain anything you could not verify.
+- Contributions are licensed under the project's [MIT license](LICENSE). Preserve Nate Herk's upstream credit and bundled font licenses. Only submit assets you have permission to distribute.

@@ -1,0 +1,52 @@
+name: Bug report
+description: Report incorrect counts, installation errors or playback problems with synthetic examples.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is public. Use invented examples only. Keep real logs, reports, private names and paths out of the issue.
+        For a suspected disclosure or unsafe file access, follow the [security policy](https://github.com/Leogy101/codex-wrapped/blob/main/SECURITY.md).
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the skill version or commit, operating system and Node.js version. For playback, add the browser.
+      placeholder: "Example — main at abc1234, macOS, Node 24, Safari"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Installation or skill discovery
+        - Session detection or archives
+        - Token or tool accounting
+        - Dates, duration or pricing
+        - Story, music or PNG export
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Use a fictional example. Include date flags and time zone when relevant. Do not paste a real command containing local paths.
+      placeholder: "Example — a sample CLI session and its archived copy each contain a response with 40 input and 11 output tokens."
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed results
+      description: For counting errors, show the expected arithmetic using invented numbers.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I used only synthetic examples and included no personal reports, credentials or private identifiers.
+          required: true

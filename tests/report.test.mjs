@@ -151,3 +151,18 @@ test('missing telemetry is unavailable and retains no token or cost placeholders
   assert.equal(d.totals.prompts,0);
   assert.doesNotMatch(render(d),/SENSITIVE-CANARY/);
 });
+
+test('legacy id-less contexts distinguish identical last-only samples from a same-turn rebroadcast',async t=>{
+  const home=fs.mkdtempSync(path.join(os.tmpdir(),'wrapped-turn-'));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(home,'sessions'));
+  const sample=ms=>row(ms,'event_msg',{type:'token_count',info:{last_token_usage:count(1)}});
+  const rows=[row(0,'session_meta',{id:'thread',source:'cli'}),
+    row(1,'turn_context',{model:'gpt-5',effort:'low'}),sample(2),sample(3),
+    row(4,'turn_context',{model:'gpt-5',effort:'high'}),sample(5)];
+  fs.writeFileSync(path.join(home,'sessions','legacy.jsonl'),rows.map(r=>JSON.stringify(r)).join('\n'));
+  const report=await buildReport(home,period);
+  assert.equal(report.usage.records,2);
+  assert.equal(report.usage.tokens.total,280);
+  assert.deepEqual(report.reasoning.map(e=>e.tokens.total),[140,140]);
+});

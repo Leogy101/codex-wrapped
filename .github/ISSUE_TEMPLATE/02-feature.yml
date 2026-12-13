@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose an improvement to a report, the installer or the interactive story.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search existing issues first. Use only invented data in your proposal.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What would you like to do?
+      description: Describe the task and what currently makes it difficult.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Give a synthetic example and describe how someone could verify the result.
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy and missing data
+      description: If the proposal uses new fields, explain what should be hidden and how the report should behave when the field is unavailable.

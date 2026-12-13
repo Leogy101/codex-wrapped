@@ -23,6 +23,11 @@ function normalize(v, warn) {
 }
 
 function checkSubsets(usage, warn) {
+  if (usage.input != null && usage.cached != null && usage.write != null &&
+      usage.cached + usage.write > usage.input) {
+    usage.cached = usage.write = null
+    warn()
+  }
   for (const [part, whole] of [['cached', 'input'], ['write', 'input'], ['reasoning', 'output']]) {
     if (usage[whole] != null && usage[part] > usage[whole]) {
       usage[part] = null
@@ -52,9 +57,14 @@ function repeated(candidate, shared) {
   if (response) identities.push(JSON.stringify(['response', response]))
   // Forked rollouts can inherit the parent's token events, with new file names
   // and sometimes new timestamps. Never merge unrelated sessions by amount.
-  for (const session of [id(row.session), id(row.fork)]) {
-    if (session) identities.push(JSON.stringify(['sample', session, turn || row.ts,
-      key(snapshot), key(usage), response]))
+  if (!response) {
+    // With no cumulative counter, equal amounts in a turn are not an
+    // identity. Keep distinct timestamps after an intervening sample.
+    const position = snapshot && turn ? turn : [row.ts,turn,row.generation]
+    for (const session of [id(row.session), id(row.fork)]) {
+      if (session) identities.push(JSON.stringify(['sample', session, position,
+        key(snapshot), key(usage)]))
+    }
   }
   const seen = shared.accounted ??= new Set()
   const duplicate = identities.some(value => seen.has(value))
@@ -70,9 +80,11 @@ export function reconcile(rows, shared = {}) {
   const candidates = []
   const snapshots = new Map()
   const samples = new Map()
-  const responses = new Set()
+  const responses = [new Set(), new Set()]
+  const identified = new Map()
   const broadcasts = [new Set(), new Set()]
   const modernSamples = new Set()
+  const divergent = new Set()
   let latest = null
 
   for (const row of rows) {
@@ -94,8 +106,8 @@ export function reconcile(rows, shared = {}) {
     if (!snapshot && !sample) continue
     const source = Number(modern)
     const prev = previous[source]
-    if (response && responses.has(response)) continue
-    if (response) responses.add(response)
+    if (response && responses[source].has(response)) continue
+    if (response) responses[source].add(response)
     if (snapshot && !response && key(snapshot) === key(prev?.snapshot)) continue
     if (snapshot && !response) {
       const ledger = broadcasts[source]
@@ -110,7 +122,8 @@ export function reconcile(rows, shared = {}) {
       if (snapshot.total != null && snapshot.total < prev?.snapshot?.total) ledger.clear()
       ledger.add(identity)
     }
-    if (!snapshot && !response && prev?.turn === turn && prev?.sample &&
+    if (!snapshot && !response && prev?.turn === turn &&
+        (turn || prev?.generation === row.generation) && prev?.sample &&
         JSON.stringify(prev.sample) === JSON.stringify(sample)) {
       // No identifier or counter to distinguish a broadcast from another call.
       warn()
@@ -118,6 +131,15 @@ export function reconcile(rows, shared = {}) {
     }
 
     let baseline = prev?.snapshot
+    // When one of the two channels missed a notification, its own previous
+    // counter will be stale. A complete, continuous combined ledger can
+    // prove that equal-sized samples are distinct responses.
+    const advanced = sample && snapshot && latest &&
+      ['input','output','total'].every(k => sample[k] != null && latest[k] != null &&
+        snapshot[k] === latest[k] + sample[k])
+    if (advanced) baseline = latest
+    if (!snapshot || (latest && !advanced &&
+        (snapshot.total == null || snapshot.total !== latest.total))) divergent.add(turn)
     // A client upgrade may leave only the other channel's preceding snapshot.
     if (!sample && latest?.total != null && snapshot?.total >= latest.total &&
         (!baseline || latest.total > baseline.total)) baseline = latest
@@ -143,7 +165,7 @@ export function reconcile(rows, shared = {}) {
     }
     checkSubsets(usage, warn)
     const next = snapshot ?? (baseline ? combine(baseline, sample, 1) : sample)
-    previous[source] = {snapshot: next, sample, turn}
+    previous[source] = {snapshot: next, sample, turn, generation:row.generation}
     latest = next
     if (row.fork && !prev && !sample && !baseline) {
       // An inherited prefix may have been removed by the collector. The
@@ -157,6 +179,7 @@ export function reconcile(rows, shared = {}) {
     const item = {row, turn, modern, response, snapshot, usage, aggregate: !sample, split, discontinuity}
     candidates.push(item)
     if (modern) {
+      if (response) identified.set(response,item)
       if (sample && usage.input != null && usage.output != null) modernSamples.add(split)
       if (snapshot) snapshots.set(key(snapshot), item)
       const k = pairKey(item)
@@ -170,18 +193,21 @@ export function reconcile(rows, shared = {}) {
   // Match equal snapshots first, then consume any remaining response samples
   // one-to-one. Two real responses can have identical token amounts.
   for (const item of candidates) {
-    if (item.modern || !item.snapshot) continue
-    const k = key(item.snapshot)
-    const match = snapshots.get(k)
+    if (item.modern) continue
+    // The same response ID may be present on both channels, in either
+    // order. Let both advance their ledgers, then retain the native record.
+    const direct = identified.get(item.response)
+    const match = direct || snapshots.get(key(item.snapshot))
     if (!match) continue
+    if (!direct && item.response && match.response && item.response !== match.response) continue
     // Long threads can have drifting ledgers and a legacy counter can land
     // on the cumulative value of an entirely different response. Do not
     // consume that response's mirror unless the known samples also agree.
-    if (!item.aggregate && !match.aggregate &&
+    if (!direct && !item.aggregate && !match.aggregate &&
         ['input','output','total'].some(field => item.usage[field] != null &&
           match.usage[field] != null && item.usage[field] !== match.usage[field])) continue
     item.paired = true
-    snapshots.delete(k)
+    if (match.snapshot) snapshots.delete(key(match.snapshot))
     const sampleKey = pairKey(match)
     samples.set(sampleKey, samples.get(sampleKey) - 1)
   }
@@ -189,12 +215,15 @@ export function reconcile(rows, shared = {}) {
     const item = candidates[i]
     if (item.paired) continue
     const {row, turn, modern, usage, aggregate} = item
-    if (!modern) {
+    // Exact response IDs and matching ledger positions were handled above.
+    // Amount-only fallback is reserved for absent or divergent counters.
+    if (!modern && !item.response) {
       const adjacent = [candidates[i-1], candidates[i+1]].find(other =>
         other?.modern && (!other.turn || !turn) && key(other.usage) === key(usage) &&
         samples.get(pairKey(other)) > 0)
       const k = pairKey(adjacent ?? item)
-      if (samples.get(k) > 0 && (turn || adjacent)) {
+      if (samples.get(k) > 0 && (turn || adjacent) &&
+          (divergent.has(turn) || (adjacent && divergent.has(adjacent.turn)))) {
         samples.set(k, samples.get(k) - 1)
         continue
       }

@@ -204,3 +204,31 @@ test('measure explicit skill reads only, once per skill and turn', async t => {
   assert.equal(events(s,'turn').length,2);
   assert.deepEqual(events(s,'skill').map(x => x.name),['skill-one','skill-two','skill-three','skill-one']);
 });
+
+test('nested thread-spawn metadata excludes copied parent turns even when timestamps change', async t => {
+  const {home,put} = fixture(t);
+  put('sessions/parent.jsonl', [meta('parent'),rec(1,'turn_context',{turn_id:'first'}),
+    evt(2,'user_message'),item(3,'function_call',{name:'a',call_id:'parent-tool'})]);
+  put('sessions/child.jsonl', [meta('child',{source:{subagent:{thread_spawn:{parent_thread_id:'parent'}}}}),
+    rec(4,'turn_context',{turn_id:'first'}),evt(5,'user_message'),
+    item(6,'function_call',{name:'a',call_id:'parent-tool'}),
+    rec(7,'turn_context',{turn_id:'child'}),evt(8,'user_message'),
+    item(9,'function_call',{name:'b',call_id:'child-tool'})]);
+  const {sessions}=await collect(home);
+  const child=sessions.find(s=>s.id==='child');
+  assert.equal(child.fork,'parent');
+  assert.equal(events(child,'prompt').length,1);
+  assert.deepEqual(events(child,'tool').map(e=>e.name),['b']);
+});
+
+test('an invalid calendar date or timestamp cannot insert activity or shift subsequent turn attribution', async t => {
+  const {home,put} = fixture(t);
+  put('sessions/bad-time.jsonl',[meta('dates'),rec(1,'turn_context',{turn_id:'real'}),
+    {...rec(2,'turn_context',{turn_id:'bad'}),timestamp:'2026-02-30T15:00:00Z'},
+    {...rec(3,'turn_context',{turn_id:'invalid'}),timestamp:'unparseable'},
+    evt(4,'user_message')]);
+  const {sessions:[s],quality}=await collect(home);
+  assert.equal(quality.malformed,2);
+  assert.equal(events(s,'turn').length,1);
+  assert.equal(events(s,'prompt')[0].turn,'real');
+});

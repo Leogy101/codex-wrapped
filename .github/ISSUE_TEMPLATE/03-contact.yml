@@ -1,0 +1,16 @@
+name: Request a private contact
+description: Ask for a private reporting channel without posting any details.
+title: "Private contact requested"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This request is public. First check [Security advisories](https://github.com/Leogy101/codex-wrapped/security/advisories) for a **Report a vulnerability** button.
+        If it is unavailable, keep the title unchanged and check the box below. Do not include sensitive details, contact information or attachments.
+  - type: checkboxes
+    id: request
+    attributes:
+      label: Contact request
+      options:
+        - label: Please provide a private reporting channel.
+          required: true
