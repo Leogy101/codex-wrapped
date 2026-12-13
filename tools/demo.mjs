@@ -67,7 +67,8 @@ export async function demoHTML(){
 <template id="demo-help">Tap or use ← → to move. M mutes. P pauses.<br><a href="${repo}#install" style="color:inherit;text-underline-offset:3px" target="_blank" rel="noopener noreferrer">Get the skill on GitHub ↗</a></template>`);
 }
 
-if(process.argv[1] && pathToFileURL(fs.realpathSync(process.argv[1])).href===import.meta.url){
+if(import.meta.main ?? (process.argv[1] && process.argv[1]!=='-' &&
+    pathToFileURL(fs.realpathSync(process.argv[1])).href===import.meta.url)){
   const docs=new URL('../docs',import.meta.url);
   const dest=new URL('../docs/index.html',import.meta.url);
   if(process.argv.length>3 || process.argv[2] && process.argv[2]!=='--check') throw Error('Use node tools/demo.mjs [--check]');

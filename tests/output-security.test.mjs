@@ -52,6 +52,21 @@ test('exclusive output avoids a planted report folder and protects both files', 
   for(const f of [page,stats,path.dirname(page)]) assert.equal(fs.statSync(f).mode&0o077,0);
 });
 
+test('shared output roots and inherited access grants fail before a report is created',t=>{
+  const {root,home,data}=setup(t);
+  const dest=path.join(root,'private');
+  fs.mkdirSync(dest);
+  fs.chmodSync(dest,0o770);
+  assert.throws(()=>save(data,dest,home),/private output directory/);
+  if(process.platform==='darwin'){
+    fs.chmodSync(dest,0o700);
+    const rule='everyone allow read,write,execute,file_inherit,directory_inherit';
+    assert.equal(spawnSync('/bin/chmod',['+a',rule,dest]).status,0);
+    assert.throws(()=>save(data,dest,home),/access rules/);
+  }
+  assert.deepEqual(fs.readdirSync(dest),[]);
+});
+
 test('installed command uses a private default and redacts user-supplied paths and errors', t=>{
   const {root,home}=setup(t);
   const name='EXAMPLE-PRIVATE-PATH';

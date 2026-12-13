@@ -7,6 +7,36 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { demoHTML } from './demo.mjs';
+import { render } from '../scripts/wrapped.mjs';
+import { periodFor } from '../scripts/periods.mjs';
+import { buildReport } from '../scripts/report.mjs';
+
+// Exercise the personal template with hostile, entirely invented session data.
+// Only the aggregate page enters the offline browser. Never open a real profile.
+async function privateFixture(){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wrapped-fixture-'));
+  try {
+    const marker='SYNTHETIC-CARD-CANARY';
+    const hostile=marker+'</script><img data-canary src="https://example.invalid/"><script>';
+    const rows=[
+      ['session_meta',{id:marker,source:'cli',cwd:'/example/'+marker}],
+      ['turn_context',{turn_id:marker,model:hostile,effort:marker}],
+      ['event_msg',{type:'user_message',message:hostile}],
+      ['response_item',{type:'function_call',name:'mcp__'+marker+'__read',arguments:hostile}],
+      ['token_usage_record',{response_id:marker,model:hostile,usage:{input_tokens:40,output_tokens:11}}]
+    ];
+    fs.mkdirSync(path.join(dir,'sessions'),{mode:0o700});
+    const text=rows.map(([type,payload],i)=>JSON.stringify({
+      timestamp:'2026-02-01T01:02:0'+i+'Z',type,payload
+    })).join('\n');
+    fs.writeFileSync(path.join(dir,'sessions','fixture.jsonl'),text,{flag:'wx',mode:0o600});
+    const data=await buildReport(fs.realpathSync.native(dir),periodFor({year:2026,timezone:'UTC'}));
+    assert.equal(data.totals.sessions,1);
+    const story=render(data);
+    assert.ok(!story.includes(marker) && !story.includes('example.invalid'));
+    return story;
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+}
 
 const checkOnly=process.argv[2]==='--check-only';
 const hosted=process.env.GITHUB_ACTIONS==='true';
@@ -23,10 +53,23 @@ const overflowing=[];
 try {
   const context=await browser.newContext({viewport:{width:360,height:640},deviceScaleFactor:1.5,
     offline:true,serviceWorkers:'block',timezoneId:'UTC',locale:'en-US',acceptDownloads:false});
+  context.on('page',tab=>{
+    tab.on('pageerror',()=>errors++);
+    tab.on('websocket',()=>requests++);
+    tab.on('console',m=>{ if (/content security policy/i.test(m.text())) errors++; });
+  });
+  context.on('request',r=>{if(!/^(?:blob:|data:|about:)/.test(r.url())) requests++});
+  const probe=await context.newPage();
+  await probe.setContent(await privateFixture());
+  assert.equal(await probe.locator('[data-canary],script[src],iframe,a[href]').count(),0);
+  await probe.locator('#startBtn').click();
+  await probe.keyboard.press('End');
+  await probe.waitForFunction(()=>!!document.querySelector('#cardImg')?.src);
+  await probe.evaluate(()=>document.querySelector('#cardImg').decode());
+  assert.equal(await probe.locator('#cardImg').evaluate(img=>img.naturalWidth),1080);
+  await probe.close();
+  assert.equal(errors+requests,0);
   const page=await context.newPage();
-  page.on('pageerror',()=>errors++);
-  context.on('request',r=>{if(/^https?:/.test(r.url())) requests++});
-  page.on('websocket',()=>requests++);
   await page.setContent(html);
   await page.evaluate(()=>document.fonts.ready);
   const slides=await page.locator('section.slide').evaluateAll(els=>els.map(el=>el.dataset.slide));

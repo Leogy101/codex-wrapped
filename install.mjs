@@ -46,12 +46,22 @@ function validate() {
   if (!copy.get('SKILL.md').toString().startsWith('---\nname: codex-wrapped\n')) throw Error();
   return copy;
 }
+// Owner-only mode bits alone do not suppress inherited macOS access rules.
+function checkAccess(dir) {
+  if (process.platform !== 'darwin') return;
+  const result=spawnSync('/bin/ls',['-ldne','.'],{
+    cwd:dir,env:{LC_ALL:'C'},encoding:'utf8',timeout:3000,
+    stdio:['ignore','pipe','pipe']
+  });
+  if (result.status!==0 || result.stderr || !/^d[^\n]* \.\n$/.test(result.stdout)) throw Error();
+}
 function verify(copy) {
   // Never enumerate and execute arbitrary *.test.mjs files from a checkout.
   // Run the exact bytes being installed in a fresh tree with no inherited secrets.
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'wrapped-install-'));
   try {
     const tempRoot=fs.realpathSync.native(temp);
+    checkAccess(tempRoot);
     const clean=path.join(tempRoot,'package');
     for (const [name,data] of copy) {
       const file=path.join(clean,name);
@@ -78,6 +88,7 @@ function install(copy) {
   for (const dir of [path.dirname(root),root]) {
     if (!fs.lstatSync(dir,{throwIfNoEntry:false})) mkdir(dir);
     ensure(dir);
+    checkAccess(dir);
   }
   if (fs.lstatSync(target,{throwIfNoEntry:false})) {
     console.error('Existing installation left untouched.');
@@ -86,6 +97,7 @@ function install(copy) {
   }
   mkdir(target);
   ensure(target);
+  checkAccess(target);
   for (const dir of ['agents','scripts','assets']) mkdir(path.join(target,dir));
   // Make the entry point visible last. Never recursively remove a changed path.
   for (const name of [...files.slice(1),files[0]]) {

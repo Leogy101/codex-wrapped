@@ -24,6 +24,12 @@ cmp SKILL.md "$skill/SKILL.md"
 cmp LICENSE "$skill/LICENSE"
 cmp agents/openai.yaml "$skill/agents/openai.yaml"
 
+if [[ $(uname -s) == Darwin ]]; then
+  mkdir -m 700 "$sandbox/shared"
+  /bin/chmod +a 'everyone allow read,write,execute,file_inherit,directory_inherit' "$sandbox/shared"
+  if HOME="$sandbox/shared" node install.mjs >"$sandbox/acl.log" 2>&1; then exit 1; fi
+  test ! -e "$sandbox/shared/.agents/skills/codex-wrapped"
+fi
 cp -R "$skill" "$sandbox/first install"
 if node install.mjs >"$sandbox/reinstall.log" 2>&1; then
   echo 'A second install unexpectedly succeeded.' >&2
@@ -91,15 +97,35 @@ assert.match(html, /Codex Wrapped/);
 console.log('Installed skill, read-only history, deduplication and report privacy checks passed.');
 JS
 
-# On versions supporting network permissions, repeat with network, child
-# processes and writes to the input directory denied by the Node process.
+# Compare the synthetic report with one built without network, subprocess,
+# or write permissions. No extra permissions are granted for a platform.
 if node --help | grep -- '--allow-net' >/dev/null; then
   mkdir restricted
   physical=$(pwd -P)
-  node --permission --disable-proto=throw --allow-fs-read='*' \
-    --allow-fs-write="$physical/restricted" "$skill/scripts/wrapped.mjs" \
-    --period daily --date 2026-02-01 --timezone UTC --out "$physical/restricted"
-  cmp reports/*/*.json restricted/*/*.json
-  cmp reports/*/*.html restricted/*/*.html
+  node --permission --disable-proto=throw --allow-fs-read='*' --input-type=module \
+    - "$skill" reports/*/*.json reports/*/*.html <<'JS'
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+const [skill,json,page]=process.argv.slice(2);
+const lib=name=>import(pathToFileURL(skill+'/scripts/'+name+'.mjs'));
+const {buildReport}=await lib('report');
+const {periodFor}=await lib('periods');
+const {render}=await lib('wrapped');
+const data=await buildReport(process.env.CODEX_HOME,periodFor({period:'daily',date:'2026-02-01',timezone:'UTC'}));
+if (JSON.stringify(data,null,2)+'\n'!==readFileSync(json,'utf8') || render(data)!==readFileSync(page,'utf8'))
+  throw Error('Isolated rendering differs');
+JS
+  cli=(node --permission --disable-proto=throw --allow-fs-read='*'
+    --allow-fs-write="$physical/restricted" "$skill/scripts/wrapped.mjs"
+    --period daily --date 2026-02-01 --timezone UTC --out "$physical/restricted")
+  if [[ $(uname -s) == Darwin ]]; then
+    # With the fixed system ACL inspection denied, the writer must fail closed.
+    if "${cli[@]}" >"$sandbox/denied.log" 2>&1; then exit 1; fi
+    test -z "$(ls -A restricted)"
+  else
+    "${cli[@]}"
+    cmp reports/*/*.json restricted/*/*.json
+    cmp reports/*/*.html restricted/*/*.html
+  fi
   diff -r original "$CODEX_HOME"
 fi

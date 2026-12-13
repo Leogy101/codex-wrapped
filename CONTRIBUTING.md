@@ -13,6 +13,8 @@ An especially useful first contribution is a tiny synthetic test showing a count
 
 ## Run the checks
 
+Git records your author and committer addresses in each commit. Anyone can collect those fields from public history, patches or workflow metadata. To keep your address private, copy your assigned [GitHub noreply address](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address) from email settings. Set it with `git config --local user.email "YOUR_GITHUB_NOREPLY_ADDRESS"` in this checkout before committing. Verify both fields locally with `git log --format='%ae %ce' origin/main..HEAD` before pushing. Changing the setting does not update old commits. Avoid pasting that output into issues or CI logs.
+
 From the repository root, verify the source inventory and the synthetic demo. Run the full suite with the verification script below.
 
 ```sh
@@ -53,3 +55,5 @@ Run this only on code you trust. An isolated home keeps routine tests away from 
 Keep the author and committer email private using your [GitHub no-reply address](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address). Inspect author metadata locally before pushing. Never dump Git objects, bundles, environment variables or raw scanner output in Actions logs.
 
 `PUBLIC-SHA256SUMS` lists the reviewed files. For an intentional new file, review its path and content, then append its SHA-256 line explicitly. Run `node tools/public.mjs --refresh` after reviewing text changes. Binary replacements require manual inspection and an explicit checksum change. Stage only intended files, including the updated manifest, then run `node tools/public.mjs --staged`. This checks the Git index, including forced additions that bypass ignore rules. CI repeats the check. Avoid deploying or packaging a working directory. Package only the checked commit after reviewing checks and confirming that the Pages directory contains only the generated index.
+
+The security workflow scans fetched history with pinned Gitleaks and TruffleHog tools. External credential verification is disabled. Treat failures as private until reviewed. Never upload a diagnostic dump, Git bundle, report or raw scanner output to a public job. Require passing checks on the exact release commit before tagging. The tag and release triggers repeat verification and cannot prevent a maintainer from publishing manually.

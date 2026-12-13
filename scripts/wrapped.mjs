@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -79,6 +80,18 @@ function canonical(target) {
 }
 const fold = p => p.normalize('NFD').toLowerCase();
 const contains = (dir,item) => fold(dir) === fold(item) || fold(item).startsWith(fold(dir)+path.sep);
+// A macOS inherited access list can grant read/write despite mode 0700.
+// Inspect only the directory itself. Never pass a session value, file name
+// or inherited environment to the fixed, numeric, non-shell system command.
+function checkAccess(dir) {
+  if (process.platform !== 'darwin') return;
+  const result = spawnSync('/bin/ls',['-ldne','.'],{
+    cwd:dir, env:{LC_ALL:'C'}, encoding:'utf8', timeout:3000,
+    stdio:['ignore','pipe','pipe']
+  });
+  if (result.status !== 0 || result.stderr || !/^d[^\n]* \.\n$/.test(result.stdout))
+    throw new RangeError('Choose a private report folder without additional access rules.');
+}
 function safeRoot(out, home) {
   const root = canonical(out);
   for (const source of new Set([home,process.env.CODEX_HOME,path.join(os.homedir(),'.codex')])) {
@@ -124,6 +137,10 @@ export function save(data, out, home) {
   const html = render(data);
   fs.mkdirSync(root,{recursive:true,mode:0o700});
   if (safeRoot(root,home)!==root) throw new Error('Output directory changed');
+  checkAccess(root);
+  const parent=fs.lstatSync(root);
+  if (!parent.isDirectory() || parent.uid!==process.getuid() || (parent.mode & 0o022))
+    throw new RangeError('Use a private output directory you own.');
   let dir;
   for (let i=1; i<=10000; i++) {
     dir = path.join(root,base+(i===1?'':'-'+i));
@@ -131,6 +148,7 @@ export function save(data, out, home) {
     catch (e) { if (e.code !== 'EEXIST' || i===10000) throw e; }
   }
   const original=fs.lstatSync(dir,{bigint:true});
+  checkAccess(dir);
   const {O_WRONLY,O_CREAT,O_EXCL,O_NOFOLLOW}=fs.constants;
   const flags=O_WRONLY|O_CREAT|O_EXCL|(process.platform==='darwin'?0x20000000:O_NOFOLLOW);
   function write(ext,content) {
@@ -175,7 +193,8 @@ async function main() {
   if (data.coverage.incomplete) console.error('Partial coverage. See the coverage section of the report.');
 }
 
-if (process.argv[1] && pathToFileURL(fs.realpathSync(process.argv[1])).href === import.meta.url) {
+if (import.meta.main ?? (process.argv[1] && process.argv[1]!=='-' &&
+    pathToFileURL(fs.realpathSync(process.argv[1])).href === import.meta.url)) {
   main().catch(e => {
     console.error(e instanceof RangeError ? e.message : 'Could not complete the local report. Check input access, output permissions and runtime support.');
     process.exitCode = 1;
